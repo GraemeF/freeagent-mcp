@@ -276,3 +276,64 @@ describe("FreeAgentClient - error handling", () => {
     }
   });
 });
+
+describe("FreeAgentClient - getPage", () => {
+  function mockPage(body: unknown, totalCount?: number): Response {
+    const headers = new Headers();
+    if (totalCount !== undefined) headers.set("X-Total-Count", String(totalCount));
+    return {
+      ok: true,
+      status: 200,
+      headers,
+      text: async () => JSON.stringify(body),
+    } as Response;
+  }
+
+  it("asks for the first page of 100 when no paging is given", async () => {
+    mockFetch.mockResolvedValueOnce(mockPage({ contacts: [] }, 0));
+    const client = new FreeAgentClient("token");
+    await client.getPage("/contacts", { view: "active" });
+
+    const url = new URL(mockFetch.mock.calls[0][0] as string);
+    expect(url.searchParams.get("page")).toBe("1");
+    expect(url.searchParams.get("per_page")).toBe("100");
+    expect(url.searchParams.get("view")).toBe("active");
+  });
+
+  it("asks for the page and page size it is given", async () => {
+    mockFetch.mockResolvedValueOnce(mockPage({ contacts: [] }, 0));
+    const client = new FreeAgentClient("token");
+    await client.getPage("/contacts", {}, 3, 10);
+
+    const url = new URL(mockFetch.mock.calls[0][0] as string);
+    expect(url.searchParams.get("page")).toBe("3");
+    expect(url.searchParams.get("per_page")).toBe("10");
+  });
+
+  it("names the next page when the total runs past this page", async () => {
+    mockFetch.mockResolvedValueOnce(mockPage({ bank_transactions: [{ id: 1 }] }, 47));
+    const client = new FreeAgentClient("token");
+    const result = await client.getPage("/bank_transactions", {}, 2, 10);
+
+    expect(result).toEqual({
+      bank_transactions: [{ id: 1 }],
+      pagination: { page: 2, per_page: 10, total_count: 47, next_page: 3 },
+    });
+  });
+
+  it("names no next page on the page that completes the set", async () => {
+    mockFetch.mockResolvedValueOnce(mockPage({ bank_transactions: [] }, 47));
+    const client = new FreeAgentClient("token");
+    const result = await client.getPage("/bank_transactions", {}, 5, 10);
+
+    expect(result.pagination).toEqual({ page: 5, per_page: 10, total_count: 47, next_page: null });
+  });
+
+  it("reports the total as unknown when FreeAgent sends none", async () => {
+    mockFetch.mockResolvedValueOnce(mockPage({ users: [] }));
+    const client = new FreeAgentClient("token");
+    const result = await client.getPage("/users");
+
+    expect(result.pagination).toEqual({ page: 1, per_page: 100, total_count: null, next_page: null });
+  });
+});

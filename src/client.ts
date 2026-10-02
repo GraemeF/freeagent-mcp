@@ -1,4 +1,13 @@
+import { MAX_PER_PAGE } from "./utils.js";
+
 const DEFAULT_BASE_URL = "https://api.freeagent.com/v2";
+
+export interface Pagination {
+  page: number;
+  per_page: number;
+  total_count: number | null;
+  next_page: number | null;
+}
 
 export class FreeAgentApiError extends Error {
   public readonly status: number;
@@ -53,6 +62,26 @@ export class FreeAgentClient {
     return this.request<T>("GET", path, undefined, undefined, params);
   }
 
+  async getPage<T extends object = Record<string, unknown>>(
+    path: string,
+    params: Record<string, string> = {},
+    page = 1,
+    perPage = MAX_PER_PAGE
+  ): Promise<T & { pagination: Pagination }> {
+    const response = await this.send("GET", path, undefined, undefined, {
+      ...params,
+      page: String(page),
+      per_page: String(perPage),
+    });
+    const header = response.headers.get("X-Total-Count");
+    const totalCount = header === null ? null : Number(header);
+    const nextPage = totalCount !== null && page * perPage < totalCount ? page + 1 : null;
+    return {
+      ...(await parseBody<T>(response)),
+      pagination: { page, per_page: perPage, total_count: totalCount, next_page: nextPage },
+    };
+  }
+
   async postForm<T = unknown>(
     path: string,
     body?: Record<string, string>
@@ -93,6 +122,16 @@ export class FreeAgentClient {
     bodyType?: "form" | "json",
     params?: Record<string, string>
   ): Promise<T> {
+    return parseBody<T>(await this.send(method, path, body, bodyType, params));
+  }
+
+  private async send(
+    method: string,
+    path: string,
+    body?: unknown,
+    bodyType?: "form" | "json",
+    params?: Record<string, string>
+  ): Promise<Response> {
     const base = this.baseUrl.endsWith("/") ? this.baseUrl : this.baseUrl + "/";
     const fullPath = path.startsWith("/") ? path.slice(1) : path;
 
@@ -140,8 +179,12 @@ export class FreeAgentClient {
       throw parseApiError(response.status, errorBody);
     }
 
-    const text = await response.text();
-    if (!text) return {} as T;
-    return JSON.parse(text) as T;
+    return response;
   }
+}
+
+async function parseBody<T>(response: Response): Promise<T> {
+  const text = await response.text();
+  if (!text) return {} as T;
+  return JSON.parse(text) as T;
 }

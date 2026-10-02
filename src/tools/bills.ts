@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { FreeAgentClient } from "../client.js";
-import { jsonResponse, errorResponse, logToolCall, buildParams, safeId } from "../utils.js";
+import { jsonResponse, errorResponse, logToolCall, buildParams, safeId, pagingArgs } from "../utils.js";
 
 export function registerBillTools(server: McpServer, client: FreeAgentClient): void {
   // List bills
@@ -37,12 +37,13 @@ export function registerBillTools(server: McpServer, client: FreeAgentClient): v
         .boolean()
         .optional()
         .describe("Whether to include nested bill items in the response"),
+      ...pagingArgs,
     },
-    async ({ view, from_date, to_date, updated_since, contact, project, nested_bill_items }) => {
-      logToolCall("freeagent_list_bills", { view, from_date, to_date, updated_since, contact, project, nested_bill_items });
+    async ({ view, from_date, to_date, updated_since, contact, project, nested_bill_items, page, per_page }) => {
+      logToolCall("freeagent_list_bills", { view, from_date, to_date, updated_since, contact, project, nested_bill_items, page, per_page });
       try {
         const params = buildParams({ view, from_date, to_date, updated_since, contact, project, nested_bill_items });
-        const data = await client.get("/bills", params);
+        const data = await client.getPage("/bills", params, page, per_page);
         return jsonResponse(data);
       } catch (error) {
         return errorResponse(error);

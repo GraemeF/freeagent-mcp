@@ -6,7 +6,7 @@ import { jsonResponse, errorResponse, logToolCall, buildParams } from "../utils.
 export function registerCategoryTools(server: McpServer, client: FreeAgentClient): void {
   server.tool(
     "freeagent_list_categories",
-    "List all categories from FreeAgent, optionally including sub-accounts",
+    "List all categories from FreeAgent, optionally including sub-accounts. FreeAgent does not page this list, so the response is always the whole set.",
     {
       sub_accounts: z
         .boolean()

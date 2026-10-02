@@ -6,6 +6,13 @@ import { registerInvoiceTools } from "./invoices.js";
 import { registerExpenseTools } from "./expenses.js";
 import { registerBankingTools } from "./banking.js";
 import { registerAccountingTools } from "./accounting.js";
+import { registerBillTools } from "./bills.js";
+import { registerCreditNoteTools } from "./credit-notes.js";
+import { registerEstimateTools } from "./estimates.js";
+import { registerProjectTools } from "./projects.js";
+import { registerTaskTools } from "./tasks.js";
+import { registerTimeslipTools } from "./timeslips.js";
+import { registerUserTools } from "./users.js";
 
 type ToolHandler = (...args: any[]) => any;
 
@@ -33,6 +40,7 @@ function createMockServer() {
 function createMockClient() {
   return {
     get: vi.fn().mockResolvedValue({ data: "mock" }),
+    getPage: vi.fn().mockResolvedValue({ data: "mock" }),
     postJson: vi.fn().mockResolvedValue({ data: "mock" }),
     putJson: vi.fn().mockResolvedValue({ data: "mock" }),
     postForm: vi.fn().mockResolvedValue({ data: "mock" }),
@@ -103,9 +111,11 @@ describe("registerContactTools", () => {
     const handler = tools.get("freeagent_list_contacts")!;
     await handler({ view: "active" });
 
-    expect(client.get).toHaveBeenCalledWith(
+    expect(client.getPage).toHaveBeenCalledWith(
       "/contacts",
-      expect.objectContaining({ view: "active" })
+      expect.objectContaining({ view: "active" }),
+      undefined,
+      undefined
     );
   });
 
@@ -214,11 +224,13 @@ describe("registerBankingTools", () => {
       bank_account: "https://api.freeagent.com/v2/bank_accounts/1",
     });
 
-    expect(client.get).toHaveBeenCalledWith(
+    expect(client.getPage).toHaveBeenCalledWith(
       "/bank_transactions",
       expect.objectContaining({
         bank_account: "https://api.freeagent.com/v2/bank_accounts/1",
-      })
+      }),
+      undefined,
+      undefined
     );
   });
 });
@@ -455,5 +467,42 @@ describe("freeagent_create_bank_transaction_explanation", () => {
 
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toBe("Error: Unprocessable Entity");
+  });
+});
+
+describe("paged list tools", () => {
+  const pagedLists: [string, string, (s: any, c: FreeAgentClient) => void][] = [
+    ["freeagent_list_bank_accounts", "/bank_accounts", registerBankingTools],
+    ["freeagent_list_bank_transactions", "/bank_transactions", registerBankingTools],
+    ["freeagent_list_bills", "/bills", registerBillTools],
+    ["freeagent_list_contacts", "/contacts", registerContactTools],
+    ["freeagent_list_credit_notes", "/credit_notes", registerCreditNoteTools],
+    ["freeagent_list_estimates", "/estimates", registerEstimateTools],
+    ["freeagent_list_expenses", "/expenses", registerExpenseTools],
+    ["freeagent_list_invoices", "/invoices", registerInvoiceTools],
+    ["freeagent_list_projects", "/projects", registerProjectTools],
+    ["freeagent_list_tasks", "/tasks", registerTaskTools],
+    ["freeagent_list_timeslips", "/timeslips", registerTimeslipTools],
+    ["freeagent_list_users", "/users", registerUserTools],
+  ];
+
+  it.each(pagedLists)("%s passes page and per_page through", async (name, path, register) => {
+    const { server, tools } = createMockServer();
+    const client = createMockClient();
+    register(server, client);
+
+    await tools.get(name)!({ page: 2, per_page: 10 });
+
+    expect(client.getPage).toHaveBeenCalledWith(path, expect.any(Object), 2, 10);
+  });
+
+  it.each(pagedLists)("%s leaves paging to the client's defaults when none is given", async (name, path, register) => {
+    const { server, tools } = createMockServer();
+    const client = createMockClient();
+    register(server, client);
+
+    await tools.get(name)!({});
+
+    expect(client.getPage).toHaveBeenCalledWith(path, expect.any(Object), undefined, undefined);
   });
 });

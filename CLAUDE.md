@@ -14,7 +14,7 @@ TypeScript, ESM, published to npm, driven over stdio.
 src/
 ├── index.ts      # Entry point: builds the McpServer, wires the client, registers every tool group
 ├── auth.ts       # OAuth2 flow, token storage (~/.freeagent-mcp/tokens.json) and refresh
-├── client.ts     # FreeAgentClient — HTTP wrapper around fetch (get/postJson/putJson/deleteReq)
+├── client.ts     # FreeAgentClient — HTTP wrapper around fetch (get/getPage/postJson/putJson/deleteReq)
 ├── utils.ts      # Shared helpers: jsonResponse, errorResponse, logToolCall, buildParams, safeId, constants
 └── tools/        # One file per FreeAgent resource, each exporting registerXxxTools(server, client)
 ```
@@ -31,6 +31,11 @@ handler:
 2. Uses the `client` to hit the API (paths are relative, e.g. `` `/contacts/${id}` ``).
 3. Wraps the result in `jsonResponse(data)` and errors in `errorResponse(err)`.
 4. Uses `buildParams(...)` for query strings.
+
+A list tool over a paged FreeAgent endpoint spreads `pagingArgs` into its schema
+and calls `client.getPage`, which returns the records beside a `pagination`
+object carrying the total count and the next page. A plain `client.get` there
+returns FreeAgent's first page as if it were the whole set.
 
 **IDs are interpolated into request paths**, so every ID parameter MUST use the
 `safeId` schema from `utils.ts` (`z` string matching `/^[a-zA-Z0-9_-]+$/`), not a

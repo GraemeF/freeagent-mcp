@@ -31,7 +31,7 @@ export function registerCompanyTools(
     {
       title: "List Business Categories",
       description:
-        "List the available business categories for the company. These are used to classify the type of business.",
+        "List the available business categories for the company. These are used to classify the type of business. FreeAgent does not page this list, so the response is always the whole set.",
     },
     async () => {
       logToolCall("freeagent_list_business_categories");

@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { FreeAgentClient } from "../client.js";
-import { jsonResponse, errorResponse, logToolCall, buildParams, safeId } from "../utils.js";
+import { jsonResponse, errorResponse, logToolCall, buildParams, safeId, pagingArgs } from "../utils.js";
 
 export function registerCreditNoteTools(server: McpServer, client: FreeAgentClient): void {
   // List credit notes
@@ -33,12 +33,13 @@ export function registerCreditNoteTools(server: McpServer, client: FreeAgentClie
         .boolean()
         .optional()
         .describe("Whether to include nested credit note items in the response"),
+      ...pagingArgs,
     },
-    async ({ view, updated_since, sort, contact, project, nested_credit_note_items }) => {
-      logToolCall("freeagent_list_credit_notes", { view, updated_since, sort, contact, project, nested_credit_note_items });
+    async ({ view, updated_since, sort, contact, project, nested_credit_note_items, page, per_page }) => {
+      logToolCall("freeagent_list_credit_notes", { view, updated_since, sort, contact, project, nested_credit_note_items, page, per_page });
       try {
         const params = buildParams({ view, updated_since, sort, contact, project, nested_credit_note_items });
-        const data = await client.get("/credit_notes", params);
+        const data = await client.getPage("/credit_notes", params, page, per_page);
         return jsonResponse(data);
       } catch (error) {
         return errorResponse(error);

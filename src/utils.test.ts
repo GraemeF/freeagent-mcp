@@ -6,7 +6,7 @@ import {
   logToolCall,
   safeId,
   TOKEN_BUFFER_MS,
-  MAX_PAGE_SIZE,
+  MAX_PER_PAGE,
   CACHE_TTL_MS,
 } from "./utils.js";
 
@@ -121,7 +121,7 @@ describe("safeId", () => {
 describe("constants", () => {
   it("has expected values", () => {
     expect(TOKEN_BUFFER_MS).toBe(60_000);
-    expect(MAX_PAGE_SIZE).toBe(50);
+    expect(MAX_PER_PAGE).toBe(100);
     expect(CACHE_TTL_MS).toBe(24 * 60 * 60 * 1000);
   });
 });

@@ -1,10 +1,23 @@
 import { z } from "zod";
 
 export const TOKEN_BUFFER_MS = 60_000;
-export const MAX_PAGE_SIZE = 50;
+export const MAX_PER_PAGE = 100;
 export const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24h
 
 export const safeId = z.string().regex(/^[a-zA-Z0-9_-]+$/, "ID must contain only alphanumeric characters, hyphens, and underscores");
+
+export const pagingArgs = {
+  page: z.number().int().min(1).optional().describe("Page to return, counting from 1 (default 1)"),
+  per_page: z
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_PER_PAGE)
+    .optional()
+    .describe(
+      `Records per page, up to ${MAX_PER_PAGE} (default ${MAX_PER_PAGE}). The response's pagination.total_count is the size of the whole set, and pagination.next_page is null only on the page that completes it.`
+    ),
+};
 
 export function jsonResponse(data: unknown) {
   return {

@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { FreeAgentClient } from "../client.js";
-import { jsonResponse, errorResponse, logToolCall, buildParams, safeId } from "../utils.js";
+import { jsonResponse, errorResponse, logToolCall, buildParams, safeId, pagingArgs } from "../utils.js";
 
 export function registerTimeslipTools(
   server: McpServer,
@@ -43,6 +43,7 @@ export function registerTimeslipTools(
           .string()
           .optional()
           .describe("Filter by project URL"),
+        ...pagingArgs,
       },
     },
     async (args) => {
@@ -57,7 +58,7 @@ export function registerTimeslipTools(
           task: args.task,
           project: args.project,
         });
-        const response = await client.get("/timeslips", params);
+        const response = await client.getPage("/timeslips", params, args.page, args.per_page);
         return jsonResponse(response);
       } catch (error) {
         return errorResponse(error);

@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { FreeAgentClient } from "../client.js";
-import { jsonResponse, errorResponse, logToolCall, buildParams, safeId } from "../utils.js";
+import { jsonResponse, errorResponse, logToolCall, buildParams, safeId, pagingArgs } from "../utils.js";
 
 export function registerContactTools(server: McpServer, client: FreeAgentClient): void {
   server.tool(
@@ -30,12 +30,13 @@ export function registerContactTools(server: McpServer, client: FreeAgentClient)
         .string()
         .optional()
         .describe("Only return contacts updated since this ISO 8601 date"),
+      ...pagingArgs,
     },
-    async ({ view, sort, updated_since }) => {
-      logToolCall("freeagent_list_contacts", { view, sort, updated_since });
+    async ({ view, sort, updated_since, page, per_page }) => {
+      logToolCall("freeagent_list_contacts", { view, sort, updated_since, page, per_page });
       try {
         const params = buildParams({ view, sort, updated_since });
-        const data = await client.get("/contacts", params);
+        const data = await client.getPage("/contacts", params, page, per_page);
         return jsonResponse(data);
       } catch (error) {
         return errorResponse(error);
