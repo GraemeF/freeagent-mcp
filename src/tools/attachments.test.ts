@@ -123,29 +123,6 @@ describe("freeagent_upload_attachment", () => {
     );
   });
 
-  it("uploads to bank_transaction_explanation with correct URL and wrapper key", async () => {
-    const { handler, client } = getHandler();
-
-    await handler({
-      resource_type: "bank_transaction_explanation",
-      resource_id: "789",
-      file_path: "/tmp/receipt.jpg",
-      description: "Bank receipt",
-    });
-
-    expect(client.putJson).toHaveBeenCalledWith(
-      "/bank_transaction_explanations/789",
-      expect.objectContaining({
-        bank_transaction_explanation: expect.objectContaining({
-          attachment: expect.objectContaining({
-            file_name: "receipt.jpg",
-            content_type: "image/jpeg",
-          }),
-        }),
-      })
-    );
-  });
-
   it("base64 encodes the file content", async () => {
     const fileContent = Buffer.from("hello world");
     vi.mocked(readFile).mockResolvedValue(fileContent);
@@ -332,6 +309,99 @@ describe("freeagent_upload_attachment", () => {
 
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toBe("Error: Unauthorized");
+  });
+});
+
+describe("freeagent_upload_attachment to a bank transaction explanation", () => {
+  const FILE = Buffer.from("fake-file-content");
+
+  const LISTED = {
+    url: "https://api.freeagent.com/v2/attachments/42",
+    content_src: "https://s3.example.com/presigned?expires=30",
+    content_src_medium: "https://s3.example.com/medium?expires=30",
+    content_src_small: "https://s3.example.com/small?expires=30",
+    expires_at: "2026-12-11T11:12:22.000Z",
+    content_type: "image/jpeg",
+    file_name: "receipt.jpg",
+    file_size: FILE.length,
+    description: "Bank receipt",
+  };
+
+  async function upload(reply: unknown) {
+    const { server, tools } = createMockServer();
+    const client = createMockClient();
+    (client.postJson as any).mockResolvedValue(reply);
+    registerAttachmentTools(server, client);
+    const result = await tools.get("freeagent_upload_attachment")!({
+      resource_type: "bank_transaction_explanation",
+      resource_id: "789",
+      file_path: "/tmp/receipt.jpg",
+      description: "Bank receipt",
+    });
+    return { result, client };
+  }
+
+  it("POSTs an attachments array to the explanation's attachments endpoint", async () => {
+    const { client } = await upload({ attachments: [LISTED] });
+
+    expect(client.postJson).toHaveBeenCalledWith(
+      "/bank_transaction_explanations/789/attachments",
+      {
+        attachments: [
+          {
+            data: FILE.toString("base64"),
+            file_name: "receipt.jpg",
+            content_type: "image/jpeg",
+            description: "Bank receipt",
+          },
+        ],
+      }
+    );
+    expect(client.putJson).not.toHaveBeenCalled();
+  });
+
+  it("returns the explanation's attachments without presigned fields", async () => {
+    const earlier = { ...LISTED, file_name: "earlier.jpg", file_size: 5 };
+
+    const { result } = await upload({ attachments: [earlier, LISTED] });
+
+    expect(result.isError).toBeUndefined();
+    expect(JSON.parse(result.content[0].text)).toEqual({
+      attachments: [
+        {
+          url: LISTED.url,
+          content_type: "image/jpeg",
+          file_name: "earlier.jpg",
+          file_size: 5,
+          description: "Bank receipt",
+        },
+        {
+          url: LISTED.url,
+          content_type: "image/jpeg",
+          file_name: "receipt.jpg",
+          file_size: FILE.length,
+          description: "Bank receipt",
+        },
+      ],
+    });
+  });
+
+  it.each([
+    ["has no attachments list", {}],
+    ["has an empty attachments list", { attachments: [] }],
+    [
+      "lists only a file with another name",
+      { attachments: [{ ...LISTED, file_name: "earlier.jpg" }] },
+    ],
+    [
+      "lists only a same-named file of another size",
+      { attachments: [{ ...LISTED, file_size: 5 }] },
+    ],
+  ])("returns an error when the reply %s", async (_case, reply) => {
+    const { result } = await upload(reply);
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toMatch(/did not attach "receipt\.jpg"/);
   });
 });
 
