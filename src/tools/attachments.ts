@@ -43,15 +43,30 @@ function stripPresignedFields(
   return result;
 }
 
-const RESOURCE_CONFIG: Record<string, { urlPath: string; wrapperKey: string }> =
-  {
-    expense: { urlPath: "expenses", wrapperKey: "expense" },
-    bill: { urlPath: "bills", wrapperKey: "bill" },
-    bank_transaction_explanation: {
-      urlPath: "bank_transaction_explanations",
-      wrapperKey: "bank_transaction_explanation",
-    },
-  };
+const RESOURCE_PATHS = { expense: "expenses", bill: "bills" } as const;
+
+async function addExplanationAttachment(
+  client: FreeAgentClient,
+  explanationId: string,
+  attachment: { file_name: string },
+  fileSize: number
+) {
+  const reply = await client.postJson<{
+    attachments?: Record<string, unknown>[];
+  }>(`/bank_transaction_explanations/${explanationId}/attachments`, {
+    attachments: [attachment],
+  });
+  const attachments = reply.attachments ?? [];
+  const listed = attachments.some(
+    (a) => a.file_name === attachment.file_name && a.file_size === fileSize
+  );
+  if (!listed) {
+    throw new Error(
+      `FreeAgent did not attach "${attachment.file_name}": its reply lists no file with that name and size`
+    );
+  }
+  return { attachments: attachments.map(stripPresignedFields) };
+}
 
 export function registerAttachmentTools(
   server: McpServer,
@@ -122,7 +137,6 @@ export function registerAttachmentTools(
         const fileData = await readFile(file_path);
         const data = Buffer.from(fileData).toString("base64");
 
-        const config = RESOURCE_CONFIG[resource_type];
         const attachment = {
           data,
           file_name: file_name ?? path.basename(file_path),
@@ -130,9 +144,20 @@ export function registerAttachmentTools(
           description,
         };
 
+        if (resource_type === "bank_transaction_explanation") {
+          return jsonResponse(
+            await addExplanationAttachment(
+              client,
+              resource_id,
+              attachment,
+              fileData.length
+            )
+          );
+        }
+
         const result = await client.putJson(
-          `/${config.urlPath}/${resource_id}`,
-          { [config.wrapperKey]: { attachment } }
+          `/${RESOURCE_PATHS[resource_type]}/${resource_id}`,
+          { [resource_type]: { attachment } }
         );
         return jsonResponse(result);
       } catch (error) {
